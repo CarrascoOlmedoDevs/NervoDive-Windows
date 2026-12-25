@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "NervoDive \u00b7 Blood",
+  "version": "0.7.4",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "optional_host_permissions": ["https://www.chess.com/*", "https://chess.com/*"],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuRpq8tA3V9ejN1iCgtlExyTEwTdao2awlKoyUH1+AARoiVi93FCfdcqyB7cVtImoA31p1kvbXUqAMUaK4wsowXJPz3ekdKWuWO+8TPNjL3m1AKPj3WQtxpLiDAiWEw6teeRhRZfEOEmhwtSuA7e2/4sBsPrzLYm9nu1jL+x3akMSoBveFPG3zkn++cW2hI/BASSgxQl2uS56ZO3TF5dseJWXQKsOqGqagknM+82wnf2IQ4qCxKquuSQfhsbTfwPw+4p7fFQFlooLjD/pYMjrgNOZxRFRy37bOHphBNiMEph+YJ/y6fNhQ5N6/hm5MVbMBE4uTaT2BflFtaIu0JMQmQIDAQAB"
+}

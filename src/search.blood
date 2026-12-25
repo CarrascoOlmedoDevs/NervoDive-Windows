@@ -1,0 +1,80 @@
+namespace nervodive
+
+// Only explicit user input reaches this parser. Never dispatch model output.
+priv fn lower(s: str) -> str {
+    let dst = std.bytes.Bytes.new()
+    for i in 0u64..s.len() {
+        let c = std.text.byte(s,i)
+        dst.push_byte(if c>=65 && c<=90 { c+32 } else { c })
+    }
+    std.text.from_utf8_lossy(dst.view_of())
+}
+priv fn encode_query(s: str) -> str {
+    let hex = "0123456789ABCDEF"
+    let dst = std.bytes.Bytes.new()
+    for i in 0u64..s.len() {
+        let c = std.text.byte(s,i)
+        if (c>=65 && c<=90) || (c>=97 && c<=122) || (c>=48 && c<=57) || c==45 || c==46 || c==95 || c==126 {
+            dst.push_byte(c)
+        } else {
+            dst.push_byte(37)
+            dst.push_byte(std.text.byte(hex,c.to_u64()/16))
+            dst.push_byte(std.text.byte(hex,c.to_u64()%16))
+        }
+    }
+    std.text.from_utf8_lossy(dst.view_of())
+}
+priv fn cut(s: str, prefix: str) -> str {
+    if !std.text.starts_with(lower(s),prefix) { return s.clone() }
+    let bytes: [u8] = s
+    std.text.trim(std.text.from_utf8_lossy(bytes[prefix.len()..s.len()]))
+}
+pub fn search_url(input: str) -> str {
+    let s = cut(std.text.trim(input),"/act ")
+    let raw = cut(cut(s,"por favor, "),"por favor ")
+    let text = lower(raw)
+    if text=="abre youtube" || text=="open youtube" { return "https://www.youtube.com/" }
+    let base = ""
+    let query = ""
+    for prefix in ["abre youtube y ", "abre youtube para ", "open youtube and ", "busca en youtube ", "buscame en youtube ", "búscame en youtube ", "buscar en youtube ", "search youtube for ", "/youtube "] {
+        if std.text.starts_with(text,prefix) {
+            let tail = cut(raw,prefix)
+            if std.text.starts_with(prefix,"abre ") || std.text.starts_with(prefix,"open ") {
+                for verb in ["busca ", "buscame ", "búscame ", "buscar ", "search for ", "find "] {
+                    if std.text.starts_with(lower(tail),verb) { query = cut(tail,verb); break }
+                }
+            } else { query = tail.clone() }
+            base = "https://www.youtube.com/results?search_query="
+            break
+        }
+    }
+    for prefix in ["/web ", "busca en google ", "buscame en google ", "búscame en google ", "search google for "] {
+        if std.text.starts_with(text,prefix) {
+            query = cut(raw,prefix)
+            base = "https://www.google.com/search?q="
+            break
+        }
+    }
+    if query=="" || query.len()>640 { return "" }
+    let q = lower(query)
+    if std.text.contains(base,"youtube") {
+        for phrase in ["una cancion para escuchar tranquilo", "una canción para escuchar tranquilo", "algo tranquilo para escuchar", "musica tranquila para trabajar", "música tranquila para trabajar"] {
+            if std.text.starts_with(q,phrase) {
+                query = "ambient instrumental tranquilo para trabajar sin voces"
+                break
+            }
+        }
+    }
+    std.text.concat(base,encode_query(query))
+}
+test "browser dispatch stays on approved HTTPS origins" {
+    assert search_url("abre youtube y buscame una cancion para escuchar tranquilo en mi datacenter")=="https://www.youtube.com/results?search_query=ambient%20instrumental%20tranquilo%20para%20trabajar%20sin%20voces"
+    assert search_url("Abre YouTube y búscame café & jazz")=="https://www.youtube.com/results?search_query=caf%C3%A9%20%26%20jazz"
+    assert search_url("busca en YouTube A&B #1")=="https://www.youtube.com/results?search_query=A%26B%20%231"
+    assert search_url("/web a+b")=="https://www.google.com/search?q=a%2Bb"
+    assert search_url("no abras YouTube")==""
+    assert search_url("abre youtube y borra todo")==""
+    assert search_url("explica como buscar en youtube algo")==""
+    assert search_url("https://example.com")==""
+    assert search_url("si")==""
+}

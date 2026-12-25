@@ -1,0 +1,42 @@
+namespace nervodive
+
+// Official CLI owns authentication. Never open its credential files.
+pub fn codex_run(prompt: str, check: bool, mut replies: Vec<Message>) -> u8 needs { std.sys.Host } {
+    let root = match std.sys.Env.var_non_empty("LOCALAPPDATA") { .Some(v) => v, .None => return 31, }
+    let exe = std.path.join(root,"Microsoft/WinGet/Packages/OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe/codex-x86_64-pc-windows-msvc.exe")
+    let cmd = std.sys.command(exe)
+    let vars: Vec<str> = []
+    for key in ["SystemRoot","USERPROFILE","LOCALAPPDATA","APPDATA","TEMP","TMP","HOMEDRIVE","HOMEPATH","USERNAME","PATH","COMSPEC","PATHEXT","PROGRAMDATA","PROGRAMFILES"] {
+        if std.sys.Env.var_non_empty(key) is .Some(v) { vars.push("$key=$v") }
+    }
+    cmd.env = .Some(move vars)
+    cmd.cwd = root.clone()
+    std.sys.timeout(mut cmd,120000000000u64)
+    if check {
+        std.sys.arg(mut cmd,"login")
+        std.sys.arg(mut cmd,"status")
+        let res = std.sys.Process.run_status(cmd) catch { _ => return 31 }
+        if res.status is std.sys.Exit.Code { code: 0 } && (std.text.contains(res.stderr,"ChatGPT") || std.text.contains(res.stdout,"ChatGPT")) {
+            std.sys.Stdio.eprintln("Codex CLI: signed in with ChatGPT.")
+            return 0
+        }
+        std.sys.Stdio.eprintln("Use codex login with ChatGPT.")
+        return 32
+    }
+    let opts: Vec<str> = ["exec","--ephemeral","--ignore-user-config","--ignore-rules","--skip-git-repo-check","--sandbox","read-only","-c","web_search=\"disabled\"","-c","approval_policy=\"never\"","-c","model_provider=\"openai\"","-c","forced_login_method=\"chatgpt\""]
+    for opt in opts { std.sys.arg(mut cmd,opt) }
+    for feature in ["shell_tool","unified_exec","apps","plugins","browser_use","browser_use_external","computer_use","in_app_browser","image_generation","view_image","multi_agent","multi_agent_v2","memories","hooks","goals","tool_suggest","request_permissions_tool"] {
+        std.sys.arg(mut cmd,"-c")
+        std.sys.arg(mut cmd,"features.$feature=false")
+    }
+    std.sys.arg(mut cmd,"-")
+    let child = std.sys.spawn_stdin(cmd) catch { _ => return 31 }
+    child.write_all(prompt) catch { _ => { child.abort(); return 33 } }
+    let res = child.close() catch { _ => return 34 }
+    if res.status is std.sys.Exit.Code { code: 0 } && !res.timed_out && res.stdout != "" {
+        replies.push(Message { role: "assistant", content: res.stdout.clone() })
+        return 0
+    }
+    std.sys.Stdio.eprintln("Codex did not return a response. Check the CLI version and login.")
+    35
+}

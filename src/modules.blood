@@ -1,0 +1,164 @@
+namespace nervodive
+
+// One entry per site. The extension sends only the active host and path class.
+priv struct Site { id: str, host: str, url: str, label: str }
+priv fn sites() -> Vec<Site> {
+    [
+        Site {id:"chess",host:"chess.com",url:"https://www.chess.com/play/computer",label:"Chess.com · bots"},
+        Site {id:"google",host:"google.com",url:"https://www.google.com/",label:"Google"},
+        Site {id:"youtube",host:"youtube.com",url:"https://www.youtube.com/",label:"YouTube"},
+    ]
+}
+priv fn site_url(id: str) -> str {
+    for s in sites() { if s.id==id { return s.url.clone() } }
+    ""
+}
+priv fn site_id(host: str, path: str) -> str {
+    if host=="m.youtube.com" || host=="music.youtube.com" || host=="youtu.be" { return "youtube" }
+    if host=="google.es" || host=="www.google.es" { return "google" }
+    for s in sites() {
+        let domain=s.host
+        if host!=domain && host!="www.$domain" { continue }
+        if s.id=="chess" && (path=="/play/computer" || std.text.starts_with(path,"/play/computer/")) { return "bot" }
+        return s.id.clone()
+    }
+    "general"
+}
+priv fn modules_command(msg: str) -> bool needs { Desktop, Console, std.sys.Stdio } {
+    let q=lower(msg)
+    if q=="/modules" || q=="/module" {
+        std.sys.Stdio.eprintln("NervoDive / Blood · /module nombre abre el sitio")
+        for site in sites() {
+            let id=site.id
+            let label=site.label
+            std.sys.Stdio.eprintln("  $id · $label")
+        }
+        std.sys.Stdio.eprintln("  general · página activa\nAñadir módulos: /import C:\\ruta\\nombre.blood · /skills · /run nombre\nPara analizar la pestaña, pulsa la extensión NervoDive en Chrome. Partida autónoma local: /chess. Añade un objetivo para usar el modelo.")
+        return true
+    }
+    if std.text.starts_with(q,"/wiki ") || std.text.starts_with(q,"/github ") {
+        let prefix=if std.text.starts_with(q,"/wiki ") { "/wiki " } else { "/github " }
+        let kind=if prefix=="/wiki " { "WIKI" } else { "GITHUB" }
+        let arg=cut(msg,prefix)
+        if !safe_query(arg) || !execute_ops([Op {kind,arg}]) { std.sys.Stdio.eprintln("Consulta no válida o navegador no disponible.") }
+        return true
+    }
+    for site in sites() {
+        let id=site.id
+        let host=site.host
+        if q=="/module $id" || q=="abre $host" || q=="entra en $host" || (id=="chess" && q=="entra en chess.com y juega una partida") {
+            if id=="chess" { std.sys.Stdio.eprintln("Abro la selección de bots. Selecciona un bot y pulsa NervoDive → Jugar partida contra el bot. Mantén abierto el panel. Para una partida autónoma local usa /chess.") }
+            if !execute_ops([Op {kind:id.clone(),arg:""}]) { std.sys.Stdio.eprintln("Windows no pudo abrir el sitio.") }
+            return true
+        }
+    }
+    if std.text.starts_with(q,"/module ") { std.sys.Stdio.eprintln("Usa /modules para consultar los nombres."); return true }
+    false
+}
+@derive(std.Json)
+pub struct Frame { host: str, path: str, op: str, words: Vec<str>, values: Vec<u64> }
+priv fn clock_text(s: u64) -> str {
+    if s==0xffffffffu64 { return "directo" }
+    let m=s/60
+    let r=s%60
+    if r<10 { return "$m:0$r" }
+    "$m:$r"
+}
+priv fn titles(words: Vec<str>, limit: u64) -> str {
+    let out=""
+    let n=0u64
+    for i in 0u64..words.len() {
+        let t=std.text.trim(words[i])
+        if t=="" || t.len()>640 { continue }
+        let seen=false
+        for j in 0u64..i { if std.text.trim(words[j])==t { seen=true; break } }
+        if seen { continue }
+        n+=1
+        out="$out$n. $t\n"
+        if n==limit { break }
+    }
+    out
+}
+priv fn inspect_frame(f: Frame) -> str needs { std.sys.Host } {
+    let site=site_id(f.host,f.path)
+    let v=f.values
+    if site=="bot" && f.op=="play-bot" { return browser_plan(f.words) }
+    if site=="bot" && f.op=="phase" { return phase(v) }
+    if f.op=="route" { return site }
+    if f.op=="summary" && v.len()==3 && f.words.len()<=6 {
+        let labels=titles(f.words,6)
+        let a=v[0]
+        let b=v[1]
+        let c=v[2]
+        return "$labels$a enlaces · $b botones · $c lienzos"
+    }
+    if site=="google" && f.op=="results" && f.words.len()<=40 { return titles(f.words,8) }
+    if site=="youtube" && f.op=="video" && v.len()==3 {
+        let status=if v[0]==1 { "En pausa" } else { "Reproduciendo" }
+        let now=clock_text(v[1])
+        let end=clock_text(v[2])
+        return "$status · $now / $end"
+    }
+    if site=="bot" && f.op=="board" && f.words.len()==2 { return chess_hint(f.words[0],f.words[1]) }
+    "Unsupported input"
+}
+priv const EXTENSION: str = "chrome-extension://noanfdpkcnebcaiaidnpehfknnkopfpe/"
+priv fn read_frame() -> Option<Frame> needs { std.sys.Host } {
+    let buf=std.bytes.Bytes.new()
+    let size=4u64
+    loop {
+        if buf.len()==size {
+            if size>4 { break }
+            let n=std.bytes.load_u32_le(buf.view_of(),0).to_u64()
+            if n==0 || n>131072 { return .None }
+            size+=n
+        }
+        let got=std.sys.Stdio.read_in_max(mut buf,size-buf.len()) catch { _ => return .None }
+        if got==0 { return .None }
+    }
+    let frame=std.json.decode_bytes<Frame>(buf.view_of()[4..size]) catch { _ => return .None }
+    .Some(move frame)
+}
+priv fn browser_host() -> u8 needs { std.sys.Host } {
+    let frame=match read_frame() { .Some(f)=>f, .None=>return 5, }
+    if frame.op=="match-session" { return match_host(move frame) }
+    write_frame(inspect_frame(frame))
+}
+priv fn write_frame(message: str) -> u8 needs { std.sys.Host } {
+    let reply=std.json.encode(message)
+    let out=std.bytes.Bytes.new()
+    out.push_u32_le(reply.len().to_u32())
+    out.push_str(reply)
+    std.sys.Stdio.write_out(out.view_of()) catch { _ => return 6 }
+    0
+}
+test "site permissions are scoped" {
+    assert site_id("www.chess.com","/play/computer")=="bot"
+    assert site_id("chess.com","/play/online")=="chess"
+    assert site_id("chess.com.example.org","/play/computer")=="general"
+    assert titles([" A ","A","B"],8)=="1. A\n2. B\n"
+    assert clock_text(65)=="1:05"
+}
+
+// visible board, running evidence, outcome, gated UI, start count, play count, actionable
+priv fn phase(v: Vec<u64>) -> str {
+    if v.len()!=7 || v[3]!=0 { return "blocked" }
+    if v[2]!=0 { return "finished" }
+    if v[0]==1 && v[1]==1 { return "active" }
+    if v[4]>1 || (v[4]==0 && v[5]>1) { return "ambiguous" }
+    if v[6]==1 {
+        if v[4]==1 { return "start" }
+        if v[5]==1 { return "play" }
+    }
+    if v[0]==1 { return "idle" }
+    "wait"
+}
+test "detect action separately from proof of start" {
+    assert phase([1,0,0,0,1,0,1])=="start"
+    assert phase([1,0,0,0,0,0,0])=="idle"
+    assert phase([1,1,0,0,1,0,1])=="active"
+    assert phase([1,1,1,0,0,0,0])=="finished"
+    assert phase([1,0,0,0,2,0,1])=="ambiguous"
+    assert phase([1,0,0,1,1,0,1])=="blocked"
+    assert phase([])=="blocked"
+}

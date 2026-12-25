@@ -1,0 +1,299 @@
+[
+  {
+    "game": 0,
+    "turn": 0,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "session": 392.1049,
+    "session_move": "e2e4",
+    "single": 359.4587,
+    "single_move": "e2e4"
+  },
+  {
+    "game": 0,
+    "turn": 1,
+    "fen": "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+    "session": 4.4364,
+    "session_move": "e4d5",
+    "single": 360.9533,
+    "single_move": "e4d5"
+  },
+  {
+    "game": 0,
+    "turn": 2,
+    "fen": "r1bqkbnr/ppp1pppp/n7/3P4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 1 3",
+    "single": 373.3115,
+    "single_move": "f1b5",
+    "session": 2.7873,
+    "session_move": "f1b5"
+  },
+  {
+    "game": 0,
+    "turn": 3,
+    "fen": "r2qkbnr/pppbpppp/n7/1B1P4/8/8/PPPP1PPP/RNBQK1NR w KQkq - 3 4",
+    "session": 2.6343,
+    "session_move": "b5a6",
+    "single": 347.0044,
+    "single_move": "b5a6"
+  },
+  {
+    "game": 0,
+    "turn": 4,
+    "fen": "r2qkbnr/pppb1ppp/B7/3Pp3/8/8/PPPP1PPP/RNBQK1NR w KQkq e6 0 5",
+    "session": 3.6019,
+    "session_move": "a6b7",
+    "single": 339.8891,
+    "single_move": "a6f1"
+  },
+  {
+    "game": 0,
+    "turn": 5,
+    "fen": "r3kbnr/pBpb1ppp/8/3Pp1q1/8/8/PPPP1PPP/RNBQK1NR w KQkq - 1 6",
+    "single": 343.9399,
+    "single_move": "b7a8",
+    "session": 2.8156,
+    "session_move": "b7a8"
+  },
+  {
+    "game": 0,
+    "turn": 6,
+    "fen": "B3kbnr/p1pb1ppp/7q/3Pp3/8/8/PPPP1PPP/RNBQK1NR w KQk - 1 7",
+    "session": 3.3765,
+    "session_move": "d5d6",
+    "single": 322.6424,
+    "single_move": "d5d6"
+  },
+  {
+    "game": 0,
+    "turn": 7,
+    "fen": "B3kbnr/p1pb1ppp/3P3q/8/4p3/8/PPPP1PPP/RNBQK1NR w KQk - 0 8",
+    "session": 3.3962,
+    "session_move": "d1e2",
+    "single": 319.4137,
+    "single_move": "d1e2"
+  },
+  {
+    "game": 0,
+    "turn": 8,
+    "fen": "B3kbnr/p1p2ppp/3P3q/5b2/4p3/8/PPPPQPPP/RNB1K1NR w KQk - 2 9",
+    "single": 347.0477,
+    "single_move": "b1c3",
+    "session": 1.6255,
+    "session_move": "e2b5"
+  },
+  {
+    "game": 0,
+    "turn": 9,
+    "fen": "B3kbnr/p1pb1ppp/3P3q/1Q6/4p3/8/PPPP1PPP/RNB1K1NR w KQk - 4 10",
+    "session": 0.7476,
+    "session_move": "b5b8",
+    "single": 327.3543,
+    "single_move": "b5b8"
+  },
+  {
+    "game": 0,
+    "turn": 10,
+    "fen": "BQb1kbnr/p1p2ppp/3P3q/8/4p3/8/PPPP1PPP/RNB1K1NR w KQk - 6 11",
+    "single": 356.1405,
+    "single_move": "b8c8",
+    "session": 1.0479,
+    "session_move": "b8c8"
+  },
+  {
+    "game": 1,
+    "turn": 0,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "single": 427.194,
+    "single_move": "e2e4",
+    "session": 428.5499,
+    "session_move": "e2e4"
+  },
+  {
+    "game": 1,
+    "turn": 1,
+    "fen": "rnbqkb1r/pppppppp/7n/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2",
+    "session": 3.9804,
+    "session_move": "d2d4",
+    "single": 346.2236,
+    "single_move": "d2d4"
+  },
+  {
+    "game": 1,
+    "turn": 2,
+    "fen": "rnbqkb1r/ppp1pppp/3p3n/8/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3",
+    "single": 350.9643,
+    "single_move": "b1c3",
+    "session": 4.382,
+    "session_move": "b1c3"
+  },
+  {
+    "game": 1,
+    "turn": 3,
+    "fen": "rn1qkb1r/pppbpppp/3p3n/8/3PP3/2N5/PPP2PPP/R1BQKBNR w KQkq - 2 4",
+    "single": 346.9847,
+    "single_move": "g1f3",
+    "session": 4.521,
+    "session_move": "g1f3"
+  },
+  {
+    "game": 1,
+    "turn": 4,
+    "fen": "rn1qkb1r/p1pbpppp/3p3n/1p6/3PP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 5",
+    "session": 2.0253,
+    "session_move": "f1b5",
+    "single": 337.7172,
+    "single_move": "f1b5"
+  },
+  {
+    "game": 1,
+    "turn": 5,
+    "fen": "rn1qkb1r/p2bpppp/2pp3n/1B6/3PP3/2N2N2/PPP2PPP/R1BQK2R w KQkq - 0 6",
+    "session": 2.4271,
+    "session_move": "b5c4",
+    "single": 340.9489,
+    "single_move": "b5c4"
+  },
+  {
+    "game": 1,
+    "turn": 6,
+    "fen": "rn1qkb1r/p2bpppp/2pp4/5n2/2BPP3/2N2N2/PPP2PPP/R1BQK2R w KQkq - 2 7",
+    "single": 336.5441,
+    "single_move": "e4f5",
+    "session": 2.2088,
+    "session_move": "e4f5"
+  },
+  {
+    "game": 1,
+    "turn": 7,
+    "fen": "rn1qkb1r/p2bp1pp/2pp1p2/5P2/2BP4/2N2N2/PPP2PPP/R1BQK2R w KQkq - 0 8",
+    "single": 342.2202,
+    "single_move": "f3h4",
+    "session": 2.5949,
+    "session_move": "e1g1"
+  },
+  {
+    "game": 1,
+    "turn": 8,
+    "fen": "rn2kb1r/p2bp1pp/2pp1p2/q4P2/2BP4/2N2N2/PPP2PPP/R1BQ1RK1 w kq - 2 9",
+    "session": 3.891,
+    "session_move": "c4e6",
+    "single": 334.4031,
+    "single_move": "c4e6"
+  },
+  {
+    "game": 1,
+    "turn": 9,
+    "fen": "rn2kb1r/p2bp1pp/q1ppBp2/5P2/3P4/2N2N2/PPP2PPP/R1BQ1RK1 w kq - 4 10",
+    "session": 6.4622,
+    "session_move": "e6d7",
+    "single": 347.1009,
+    "single_move": "d4d5"
+  },
+  {
+    "game": 1,
+    "turn": 10,
+    "fen": "rn1k1b1r/p2Bp1pp/q1pp1p2/5P2/3P4/2N2N2/PPP2PPP/R1BQ1RK1 w - - 1 11",
+    "single": 373.1501,
+    "single_move": "d7e6",
+    "session": 3.7493,
+    "session_move": "d7e6"
+  },
+  {
+    "game": 2,
+    "turn": 0,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "session": 396.1706,
+    "session_move": "e2e4",
+    "single": 367.8828,
+    "single_move": "e2e4"
+  },
+  {
+    "game": 2,
+    "turn": 1,
+    "fen": "rnbqkbnr/1ppppppp/p7/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+    "single": 393.3304,
+    "single_move": "d2d4",
+    "session": 3.9819,
+    "session_move": "d2d4"
+  },
+  {
+    "game": 2,
+    "turn": 2,
+    "fen": "rnbqkbnr/2pppppp/p7/1p6/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3",
+    "session": 7.3486,
+    "session_move": "f1d3",
+    "single": 414.469,
+    "single_move": "a2a4"
+  },
+  {
+    "game": 2,
+    "turn": 3,
+    "fen": "rnbqkb1r/2pppppp/p6n/1p6/3PP3/3B4/PPP2PPP/RNBQK1NR w KQkq - 2 4",
+    "session": 3.2886,
+    "session_move": "g1f3",
+    "single": 367.7802,
+    "single_move": "g1f3"
+  },
+  {
+    "game": 2,
+    "turn": 4,
+    "fen": "rnbqkb1r/2pp1ppp/p6n/1p2p3/3PP3/3B1N2/PPP2PPP/RNBQK2R w KQkq - 0 5",
+    "single": 350.281,
+    "single_move": "f3e5",
+    "session": 3.2268,
+    "session_move": "f3e5"
+  },
+  {
+    "game": 2,
+    "turn": 5,
+    "fen": "rnb1kb1r/2ppqppp/p6n/1p2N3/3PP3/3B4/PPP2PPP/RNBQK2R w KQkq - 1 6",
+    "single": 351.4022,
+    "single_move": "b1c3",
+    "session": 2.8372,
+    "session_move": "e1g1"
+  },
+  {
+    "game": 2,
+    "turn": 6,
+    "fen": "rnb1kb1r/2pp1ppp/p6n/1p2q3/3PP3/3B4/PPP2PPP/RNBQ1RK1 w kq - 0 7",
+    "single": 372.7243,
+    "single_move": "d4e5",
+    "session": 3.0684,
+    "session_move": "d4e5"
+  },
+  {
+    "game": 2,
+    "turn": 7,
+    "fen": "r1b1kb1r/2pp1ppp/p1n4n/1p2P3/4P3/3B4/PPP2PPP/RNBQ1RK1 w kq - 1 8",
+    "session": 3.9113,
+    "session_move": "b2b4",
+    "single": 341.3277,
+    "single_move": "e5e6"
+  },
+  {
+    "game": 2,
+    "turn": 8,
+    "fen": "r1b1kb1r/2pp1p1p/p1n3pn/1p2P3/1P2P3/3B4/P1P2PPP/RNBQ1RK1 w kq - 0 9",
+    "session": 3.2599,
+    "session_move": "e5e6",
+    "single": 345.511,
+    "single_move": "c1f4"
+  },
+  {
+    "game": 2,
+    "turn": 9,
+    "fen": "r1b1kb1r/2pp1p1p/p3P1pn/1p6/1P1nP3/3B4/P1P2PPP/RNBQ1RK1 w kq - 1 10",
+    "session": 2.1084,
+    "session_move": "e6f7",
+    "single": 349.87,
+    "single_move": "e6f7"
+  },
+  {
+    "game": 2,
+    "turn": 10,
+    "fen": "r1b2b1r/2pp1k1p/p5pn/1p6/1P1nP3/3B4/P1P2PPP/RNBQ1RK1 w - - 0 11",
+    "single": 342.5935,
+    "single_move": "e4e5",
+    "session": 5.6488,
+    "session_move": "e4e5"
+  }
+]

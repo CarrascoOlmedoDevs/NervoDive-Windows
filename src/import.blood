@@ -1,0 +1,26 @@
+namespace nervodive
+
+// Import only canonical literal Blood programs. No FFI, compilation or DLL loading.
+priv fn import_module(input: str) needs { std.sys.Host, Console } {
+    let path=cut(input,"/import ")
+    let raw: [u8]=path
+    if path.len()<4 || raw[1]!=58 || raw[2]!=92 || !std.text.ends_with(path,".blood") || std.text.contains(path,"..") {
+        std.sys.Stdio.eprintln("Usa /import C:\\ruta\\nombre.blood")
+        return
+    }
+    let parts=std.text.split(path,"\\")
+    let file=lower(parts[parts.len()-1])
+    let bytes: [u8]=file
+    let alias=std.text.from_utf8_lossy(bytes[0..file.len()-6])
+    if !valid_name(alias) { std.sys.Stdio.eprintln("Nombre de módulo no válido."); return }
+    let data=std.sys.Fs.read_regular_bounded_nofollow(path,1600) catch { _ => { std.sys.Stdio.eprintln("No se pudo leer el módulo."); return } }
+    let source=std.text.trim(std.text.from_utf8_slice(data.view_of()) catch { _ => return })
+    let ops=compile_skill(source)
+    if ops.len()==0 { std.sys.Stdio.eprintln("Módulo rechazado. Solo se admiten pasos registrados."); return }
+    let store=skills_path()
+    let lib=match read_skills(store) { .Some(v)=>v, .None=>return, }
+    for s in lib { if s.name==alias { std.sys.Stdio.eprintln("Ya existe $alias. Cambia el nombre del archivo."); return } }
+    preview(ops)
+    std.sys.Stdio.eprintln("¿Añadir $alias a /skills sin ejecutarlo? [sí/no]")
+    if confirmed() { save_change(store,lib,alias,source) }
+}

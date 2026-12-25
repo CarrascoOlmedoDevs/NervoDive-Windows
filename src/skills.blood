@@ -1,0 +1,365 @@
+namespace nervodive
+
+// The only executable grammar is a pure Blood function returning a literal vector.
+// Parse into a closed set of operations. Never run shell commands or load plugins.
+@derive(std.Json)
+pub struct Skill { name: str, source: str, previous: str }
+pub struct Op { kind: str, arg: str }
+priv const HEAD: str = "pub fn run() -> Vec<str> { "
+priv fn valid_name(name: str) -> bool {
+    if name.len()==0 || name.len()>40 { return false }
+    for i in 0u64..name.len() {
+        let c = std.text.byte(name,i)
+        if !(c>=97 && c<=122 || i>0 && (c>=48 && c<=57 || c==45 || c==95)) { return false }
+    }
+    true
+}
+priv fn safe_query(q: str) -> bool {
+    if q=="" || q.len()>180 { return false }
+    for i in 0u64..q.len() {
+        let c = std.text.byte(q,i)
+        if c<32 || c==127 || c==34 || c==36 || c==92 || c==58 || c==47 || c==64 { return false }
+        if c==194 || c>=204 { return false }
+    }
+    true
+}
+priv fn program(steps: Vec<str>) -> str {
+    let literal = std.json.encode(steps)
+    "$HEAD$literal }"
+}
+priv fn compile_skill(source: str) -> Vec<Op> {
+    let ops: Vec<Op> = []
+    if source.len()>1536 || !std.text.starts_with(source,HEAD) { return [] }
+    let raw: [u8] = source
+    if raw.len()<=HEAD.len()+2 { return [] }
+    let steps = std.json.decode_bytes<Vec<str>>(raw[HEAD.len()..raw.len()-2]) catch { _ => return [] }
+    if steps.len()==0 || steps.len()>5 || program(steps)!=source { return [] }
+    for step in steps {
+        let kind = ""
+        let arg = ""
+        for tool in registry() {
+            if !tool.query && step==tool.id { kind=tool.id.clone(); break }
+            let prefix = std.text.concat(tool.id,":")
+            if tool.query && std.text.starts_with(step,prefix) {
+                kind=tool.id.clone()
+                arg=std.text.strip_prefix(step,prefix) catch { _ => return [] }
+                if !safe_query(arg) { return [] }
+                break
+            }
+        }
+        if kind=="" || (kind=="LOCAL_MATCH" && steps.len()!=1) { return [] }
+        for prev in ops {
+            if prev.kind==kind && prev.arg==arg { return [] }
+        }
+        ops.push(Op {kind,arg})
+    }
+    ops
+}
+priv fn address(op: Op) -> str {
+    if op.kind=="YOUTUBE_HOME" { return "https://www.youtube.com/" }
+    let site=site_url(op.kind)
+    if site!="" { return site }
+    let base = match op.kind {
+        "WEB" => "https://www.google.com/search?q=",
+        "YOUTUBE" => "https://www.youtube.com/results?search_query=",
+        "WIKI" => "https://es.wikipedia.org/w/index.php?search=",
+        "GITHUB" => "https://github.com/search?type=repositories&q=",
+        _ => return "",
+    }
+    std.text.concat(base,encode_query(op.arg))
+}
+priv fn valid_library(lib: Vec<Skill>) -> bool {
+    if lib.len()>64 { return false }
+    for i in 0u64..lib.len() {
+        let s = lib[i]
+        if !valid_name(s.name) || compile_skill(s.source).len()==0 { return false }
+        if s.previous!="" && compile_skill(s.previous).len()==0 { return false }
+        for j in 0u64..i { if lib[j].name==s.name { return false } }
+    }
+    true
+}
+priv fn skills_path() -> str needs { std.sys.Env } {
+    let dir = env("LOCALAPPDATA")
+    if dir=="" { return "" }
+    std.path.join(dir,"NervoDive-skills-v1.json")
+}
+priv fn read_skills(path: str) -> Option<Vec<Skill>> needs { std.sys.Fs } {
+    if path=="" { return .None }
+    let data = std.sys.Fs.read_regular_bounded_nofollow(path,524288) catch {
+        std.sys.IoError { kind: std.sys.IoKind.NotFound, .. } => return .Some([]),
+        _ => return .None,
+    }
+    let lib = std.json.decode_bytes<Vec<Skill>>(data.view_of()) catch { _ => return .None }
+    if !valid_library(lib) { return .None }
+    .Some(move lib)
+}
+priv fn commit_skills(path: str, old: Vec<Skill>, new: Vec<Skill>) -> bool needs { std.sys.Fs } {
+    if !valid_library(new) { return false }
+    let latest = match read_skills(path) { .Some(v) => v, .None => return false, }
+    if std.json.encode(latest)!=std.json.encode(old) { return false }
+    let body = std.json.encode(new)
+    if body.len()>524288 { return false }
+    std.sys.Fs.write_atomic(path,body) catch { _ => return false }
+    true
+}
+priv fn update_lib(lib: Vec<Skill>, name: str, source: str) -> Vec<Skill> {
+    let updated: Vec<Skill> = []
+    let found = false
+    for s in lib {
+        if s.name==name {
+            found=true
+            if source!="" {
+                updated.push(Skill {name:name.clone(),source:source.clone(),previous:s.source.clone()})
+            }
+        } else {
+            updated.push(Skill { name:s.name.clone(), source:s.source.clone(), previous:s.previous.clone() })
+        }
+    }
+    if !found && source!="" { updated.push(Skill {name:name.clone(),source:source.clone(),previous:""}) }
+    updated
+}
+
+priv fn bind_arg(ops: Vec<Op>, value: str) -> Vec<Op> {
+    let steps: Vec<str> = []
+    if !safe_query(value) || std.text.contains(value,"[tema]") { return [] }
+    for op in ops {
+        if op.arg=="" { steps.push(op.kind.clone()) }
+        else {
+            let kind = op.kind
+            let q = std.text.replace(op.arg,"[tema]",value)
+            steps.push("$kind:$q")
+        }
+    }
+    compile_skill(program(steps))
+}
+
+priv fn propose(provider: str, model: str, task: str) -> str needs { std.sys.Host, Win, Vault } {
+    if task=="" || task.len()>1000 { return "" }
+    let fixed = known_task(task)
+    if fixed!="" { return fixed }
+    let rules = capabilities(library())
+    for attempt in 0u64..2 {
+        let prompt = "Compile this task into raw JSON. Return only an array of action strings like [\"SYSTEM\",\"YOUTUBE_HOME\"] or [\"WEB:Blood programming\"]. No markdown. No explanations. No shell code. Task: $task /no_think"
+        if attempt>0 {
+            std.sys.Stdio.eprintln("Formato no válido. Reintentando una vez...")
+            prompt = std.text.concat(prompt,"\nCorrection: output raw JSON only. No markdown or extra fields. Use [] if unsupported.")
+        }
+        let messages: Vec<Message> = []
+        let rc = infer(provider,model,prompt,std.text.concat(rules," Return ONLY a raw JSON array of 1-5 distinct operations for a reusable routine. Preserve subjects. For variable searches use [tema]. If any part is unsupported return []."),mut messages)
+        if rc!=0 || messages.len()==0 { return "" }
+        let answer = std.text.trim(messages[messages.len()-1].content)
+        if answer.len()>1536 { continue }
+        if std.text.starts_with(answer,"'+chr(96)*3+'json") && std.text.ends_with(answer,"'+chr(96)*3+'") {
+            let raw: [u8] = answer
+            answer=std.text.trim(std.text.from_utf8_lossy(raw[7..raw.len()-3]))
+        }
+        let steps = std.json.decode<Vec<str>>(answer) catch { _ => continue }
+        if steps.len()==0 { return "" }
+        let source = program(steps)
+        if compile_skill(source).len()>0 { return source }
+    }
+    ""
+}
+priv fn preview(ops: Vec<Op>) needs { std.sys.Stdio } {
+    for i in 0u64..ops.len() {
+        let no = i+1
+        let kind = ops[i].kind
+        let arg = ops[i].arg
+        let desc = ""
+        for tool in registry() { if tool.id==kind { desc=tool.label.clone() } }
+        std.sys.Stdio.eprintln("  $no. $desc $arg")
+    }
+}
+priv fn execute_ops(ops: Vec<Op>) -> bool needs { Desktop, Console, std.sys.Stdio } {
+    for op in ops {
+        if op.kind=="SYSTEM" {
+            if !local_info() { return false }
+            continue
+        }
+        let url = address(op)
+        if url!="" {
+            let target = wide(url)
+            if Desktop.launch(0,0,mut target,0,0,1)<=32 { return false }
+        } else {
+            let app = action(op.kind)
+            if app!="notepad.exe" && app!="calc.exe" { return false }
+            let path = Wide { b: [0u16; 4096] }
+            let n = Desktop.system_dir(mut path,4096)
+            if n==0 || n>=4000 { return false }
+            let root = std.sys.utf16_slice_to_utf8(path.b[0..n.to_u64()]) catch { _ => return false }
+            let exe = wide(std.path.join(root,app))
+            if Desktop.launch(0,0,mut exe,0,0,1)<=32 { return false }
+        }
+    }
+    true
+}
+priv fn confirmed() -> bool needs { Console, std.sys.Stdio } {
+    let v = lower(line())
+    v=="si" || v=="sí" || v=="yes"
+}
+priv fn save_change(path: str, lib: Vec<Skill>, name: str, source: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let updated = update_lib(lib,name,source)
+    if commit_skills(path,lib,updated) { std.sys.Stdio.eprintln("Biblioteca actualizada: $name") }
+    else { std.sys.Stdio.eprintln("No se guardó. Comprueba la biblioteca y vuelve a intentarlo.") }
+}
+priv fn skill_command(provider: str, model: str, input: str) -> bool needs { std.sys.Host, Win, Vault, Desktop, Console } {
+    let text = lower(input)
+    if text=="/learn" || text=="aprende" || ((std.text.starts_with(text,"/learn ") || std.text.starts_with(text,"aprende ")) && !std.text.contains(text,"=")) {
+        let task = if text=="/learn" || text=="aprende" { "" } else { cut(cut(input,"/learn "),"aprende ") }
+        std.sys.Stdio.eprintln("Nombre de la rutina (Intro para cancelar):")
+        let label = lower(line())
+        if !valid_name(label) { std.sys.Stdio.eprintln("Cancelado. Usa un nombre corto sin espacios."); return true }
+        if task=="" {
+            std.sys.Stdio.eprintln("¿Qué debe hacer? Ejemplo: abre YouTube")
+            task=line()
+        }
+        if task=="" || std.text.starts_with(task,"/") { return true }
+        return skill_command(provider,model,"/learn $label = $task")
+    }
+    let learning = std.text.starts_with(text,"/learn ") || std.text.starts_with(text,"aprende ")
+    let manual = std.text.starts_with(text,"/act ")
+    let path = skills_path()
+    let named = std.text.starts_with(text,"/run ") || std.text.starts_with(text,"/show ") || std.text.starts_with(text,"/undo ") || std.text.starts_with(text,"/forget ") || std.text.starts_with(text,"ejecuta ")
+    if !named && !learning && !manual && text!="/skills" && !valid_name(text) { return false }
+    let lib = match read_skills(path) {
+        .Some(v) => v,
+        .None => {
+            if !named && !learning && !manual && text!="/skills" { return false }
+            std.sys.Stdio.eprintln("Biblioteca no disponible o no válida. No se modificó.")
+            return true
+        },
+    }
+    if text=="/skills" {
+        std.sys.Stdio.eprintln("Rutinas locales · /learn nombre = tarea · /run nombre · /show · /undo · /forget")
+        if lib.len()==0 { std.sys.Stdio.eprintln("Aún no hay rutinas.") }
+        for item in lib {
+            let label = item.name
+            let count = compile_skill(item.source).len()
+            let prior = if item.previous=="" { "" } else { " · versión anterior disponible" }
+            std.sys.Stdio.eprintln("  $label · $count paso(s)$prior")
+        }
+        return true
+    }
+    let alias = text.clone()
+    let task = input.clone()
+    let source = ""
+    if named {
+        let split = std.text.find(text," ") catch { _ => return true }
+        let bytes: [u8] = text
+        alias = std.text.trim(std.text.from_utf8_lossy(bytes[split+1..bytes.len()]))
+    }
+    if learning {
+        let body = cut(cut(input,"/learn "),"aprende ")
+        let eq = std.bytes.find(body,0,body.len(),"=")
+        let bytes: [u8] = body
+        if eq>=body.len() {
+            std.sys.Stdio.eprintln("Ejemplo: /learn oficina = muestra la RAM y abre la calculadora")
+            return true
+        }
+        alias = lower(std.text.trim(std.text.from_utf8_lossy(bytes[0..eq])))
+        task = std.text.trim(std.text.from_utf8_lossy(bytes[eq+1..bytes.len()]))
+        if !valid_name(alias) || task=="" { std.sys.Stdio.eprintln("Nombre de 1 a 40 caracteres: a-z, 0-9, guion o guion bajo. Empieza por una letra."); return true }
+    }
+    let prior = ""
+    for item in lib {
+        if item.name==alias { source=item.source.clone(); prior=item.previous.clone(); break }
+    }
+    if named && source=="" { std.sys.Stdio.eprintln("Rutina desconocida. Usa /skills."); return true }
+    if std.text.starts_with(text,"/show ") { std.sys.Stdio.eprintln(source); preview(compile_skill(source)); return true }
+    if std.text.starts_with(text,"/forget ") || std.text.starts_with(text,"/undo ") {
+        if std.text.starts_with(text,"/forget ") {
+            prior=""
+            std.sys.Stdio.eprintln("¿Eliminar $alias y su historial? [sí/no]")
+        } else {
+            if prior=="" { std.sys.Stdio.eprintln("No hay versión anterior."); return true }
+            preview(compile_skill(prior))
+            std.sys.Stdio.eprintln("¿Restaurar la versión anterior de $alias? [sí/no]")
+        }
+        if confirmed() { save_change(path,lib,alias,prior) }
+        return true
+    }
+    let existed = source!=""
+    let fresh = learning || !existed
+    if fresh {
+        if !learning && !manual { return false }
+        if manual { task=cut(input,"/act ") }
+        if !learning { alias="" }
+        if learning && !existed && lib.len()>=64 { std.sys.Stdio.eprintln("Biblioteca llena."); return true }
+        let goal=lower(task)
+        if std.text.contains(goal,"youtube") && (std.text.contains(goal,"ponerla") || std.text.contains(goal,"reproduc") || std.text.contains(goal,"autoplay")) {
+            std.sys.Stdio.eprintln("No controlo la reproducción. ¿Quieres una rutina que pregunte el tema y abra los resultados de YouTube? [sí/no]")
+            if !confirmed() { return true }
+            task="busca en youtube [tema]"
+        }
+        source=propose(provider,model,task)
+        if source=="" { std.sys.Stdio.eprintln("No se obtuvo una rutina válida. No se ejecutó nada. Usa /tools para ver las acciones disponibles."); return true }
+    }
+    let ops = compile_skill(source)
+    if std.text.contains(source,"[tema]") {
+        std.sys.Stdio.eprintln("Tema de búsqueda para esta ejecución (no se guarda):")
+        let bound = bind_arg(ops,line())
+        if bound.len()==0 { std.sys.Stdio.eprintln("Tema no válido. Cancelado."); return true }
+        ops=move bound
+    }
+    if ops.len()==0 { return true }
+    preview(ops)
+    if learning && existed { std.sys.Stdio.eprintln("Se conservará la versión anterior de $alias.") }
+    if learning { std.sys.Stdio.eprintln("¿Ejecutar y guardar como $alias si funciona? [sí/no]") }
+    else { std.sys.Stdio.eprintln("¿Ejecutar estos pasos? [sí/no]") }
+    if !confirmed() { std.sys.Stdio.eprintln("Cancelado."); return true }
+    if ops.len()==1 && ops[0].kind=="LOCAL_MATCH" {
+        let outcome=play_local(provider,model,"")
+        std.sys.Stdio.eprintln(outcome)
+        if learning && (std.text.starts_with(outcome,"Jaque mate") || std.text.starts_with(outcome,"Tablas")) { save_change(path,lib,alias,source) }
+        return true
+    }
+    if !execute_ops(ops) { std.sys.Stdio.eprintln("Error. Se han detenido los pasos restantes y no se ha guardado la rutina."); return true }
+    std.sys.Stdio.eprintln("Pasos enviados. No se comprueba el contenido de las ventanas.")
+    if fresh {
+        if !learning {
+            std.sys.Stdio.eprintln("Para guardar esta rutina localmente, escribe un nombre nuevo o pulsa Intro para omitir.")
+            alias=lower(line())
+            if !valid_name(alias) { return true }
+            for item in lib { if item.name==alias { std.sys.Stdio.eprintln("Ya existe. Usa /learn para modificarla."); return true } }
+        }
+        save_change(path,lib,alias,source)
+    }
+    true
+}
+
+test "skill grammar rejects executable statements and tampering" {
+    let a: Vec<str> = ["SYSTEM","GITHUB:Blood tools","WEB:tiempo Madrid"]
+    let plan = compile_skill(program(a))
+    assert plan.len()==3
+    assert address(plan[1])=="https://github.com/search?type=repositories&q=Blood%20tools"
+    assert compile_skill("pub fn run() -> Vec<str> { [\"SYSTEM\"] }; shell()").len()==0
+    assert compile_skill(program(["SYSTEM","SYSTEM"])).len()==0
+    assert compile_skill(program(["WEB:https://elsewhere.test"])).len()==0
+    assert compile_skill(program(["WEB:x\ncmd"])).len()==0
+    assert compile_skill(program(["WEB:"])).len()==0
+    assert compile_skill(program(["SYSTEM","NOTEPAD","CALCULATOR","WIKI:space","GITHUB:test","WEB:test"])).len()==0
+    assert compile_skill(program(["EXEC:cmd"])).len()==0
+    assert compile_skill(program(["NOTEPAD secret.txt"])).len()==0
+    assert compile_skill(program(["YOUTUBE:rock & jazz"])).len()==1
+}
+test "skill versions preserve previous and reject invalid alias" {
+    let one = program(["SYSTEM"])
+    let two = program(["CALCULATOR"])
+    let a = update_lib([],"desk",one)
+    let b = update_lib(a,"desk",two)
+    assert valid_library(b) && b.len()==1 && b[0].previous==one
+    let restored = update_lib(b,"desk",b[0].previous)
+    assert restored[0].source==one && restored[0].previous==two
+    assert update_lib(b,"desk","").len()==0
+    assert !valid_library(update_lib(b,"../test",one))
+    assert !valid_library(update_lib(b,"bad","arbitrary"))
+}
+
+test "one temporary search input cannot change the actions" {
+    let ops = compile_skill(program(["GITHUB:[tema]","WIKI:[tema]"]))
+    let run = bind_arg(ops,"Blood")
+    assert run.len()==2 && run[0].arg=="Blood" && run[1].arg=="Blood"
+    assert ops[0].arg=="[tema]"
+    assert bind_arg(ops,"https://unknown").len()==0
+    assert bind_arg(ops,"x\nSYSTEM").len()==0
+}

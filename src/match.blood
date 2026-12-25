@@ -1,0 +1,151 @@
+namespace nervodive
+
+priv fn uci_valid(s: str) -> bool {
+    if s.len()!=4 && s.len()!=5 { return false }
+    for i in [0u64,2u64] {
+        let f=std.text.byte(s,i)
+        let r=std.text.byte(s,i+1)
+        if f<97 || f>104 || r<49 || r>56 { return false }
+    }
+    if s.len()==4 { return true }
+    let p=std.text.byte(s,4)
+    p==113 || p==114 || p==98 || p==110
+}
+priv fn uci_exchange(mut child: std.sys.IoChild, command: str, marker: str) -> str needs { std.sys.Host } {
+    child.write_all(command) catch { _=>return "" }
+    let buf=std.bytes.Bytes.new()
+    let started=std.sys.Clock.now()
+    while buf.len()<131072 && std.sys.Clock.now()-started<4000000000u64 {
+        let n=child.read_stdout_within(mut buf,3000000000u64) catch { _=>return "" }
+        if n==0 { return "" }
+        let text=std.text.from_utf8_lossy(buf.view_of())
+        if std.text.contains(text,marker) && std.text.ends_with(text,"\n") { return text }
+    }
+    ""
+}
+priv fn field(text: str, prefix: str) -> str {
+    for row in std.text.split(text,"\n") {
+        if std.text.starts_with(row,prefix) { return cut(row,lower(prefix)) }
+    }
+    ""
+}
+priv fn legal_moves(data: str) -> Vec<str> {
+    let moves: Vec<str>=[]
+    for row in std.text.split(data,"\n") {
+        let parts=std.text.split(std.text.trim(row),": ")
+        if parts.len()==2 && parts[1]=="1" && uci_valid(parts[0]) { moves.push(parts[0].clone()) }
+    }
+    moves
+}
+priv fn is_legal(moves: Vec<str>, candidate: str) -> bool {
+    if !uci_valid(candidate) { return false }
+    for m in moves { if m==candidate { return true } }
+    false
+}
+priv fn stop_key() -> bool needs { Console } {
+    let h=Console.foreground()
+    h!=0 && h==Console.window() && Console.escape(27)<0
+}
+priv fn display_board(layout: str) needs { std.sys.Stdio } {
+    let rows=std.text.split(layout,"/")
+    if rows.len()!=8 { return }
+    for i in 0u64..8 {
+        let rank=8-i
+        let line="$rank |"
+        let bytes: [u8]=rows[i]
+        for j in 0u64..bytes.len() {
+            if bytes[j]>=49 && bytes[j]<=56 {
+                let count=bytes[j].to_u64()-48
+                for _ in 0u64..count { line="$line ." }
+            } else {
+                let symbol=std.text.from_utf8_lossy(bytes[j..j+1])
+                line="$line $symbol"
+            }
+        }
+        std.sys.Stdio.eprintln(line)
+    }
+    std.sys.Stdio.eprintln("    a b c d e f g h")
+}
+priv fn play_local(provider: str, model: str, goal: str) -> str needs { std.sys.Host, Win, Vault, Console } {
+    let root=env("USERPROFILE")
+    if root=="" { return "No se encontró el perfil de Windows." }
+    let exe=std.path.join(root,".nervodive/stockfish/stockfish.exe")
+    let cmd=std.sys.command(exe)
+    cmd.env=.Some([])
+    std.sys.timeout(mut cmd,180000000000u64)
+    let child=std.sys.spawn_io(cmd,std.sys.SpawnOptions.piped()) catch { _=>return "Stockfish no disponible." }
+    defer { child.abort() }
+    let ready=uci_exchange(mut child,"uci\nsetoption name Threads value 1\nsetoption name Hash value 16\nisready\n","readyok")
+    if !std.text.contains(ready,"uciok") { return "El motor no confirmó el inicio." }
+    std.sys.Stdio.eprintln("Partida local · NervoDive contra Stockfish · Ctrl+C para salir")
+    let start=std.sys.Clock.now()
+    let moves=""
+    let previous=""
+    let seen: Vec<str>=[]
+    let calls=0u64
+    for ply in 0u64..241 {
+        if stop_key() { return "Detenido." }
+        if std.sys.Clock.now()-start>120000000000u64 { return "Pausa por límite de tiempo." }
+        let pos=if moves=="" { "position startpos\n" } else { "position startpos moves$moves\n" }
+        let state=uci_exchange(mut child,std.text.concat(pos,"d\ngo perft 1\n"),"Nodes searched: ")
+        let fen=field(state,"Fen: ")
+        let key=field(state,"Key: ")
+        let fields=std.text.split(fen," ")
+        let side=if ply%2==0 { "w" } else { "b" }
+        if fields.len()!=6 || fields[1]!=side || key=="" || key==previous { return "Tablero sin cambio verificable. Detenido." }
+        let layout=fields[0]
+        if ply==0 { std.sys.Stdio.eprintln("Inicio verificado · turno de blancas.") }
+        if ply==0 { display_board(layout) }
+        let legal=legal_moves(state)
+        let count=legal.len()
+        if field(state,"Nodes searched: ")!="$count" { return "Lista de jugadas incompleta." }
+        if count==0 {
+            display_board(layout)
+            if field(state,"Checkers: ")=="" { return "Tablas por ahogado." }
+            if side=="w" { return "Jaque mate. Ganan negras." }
+            return "Jaque mate. Ganan blancas."
+        }
+        let repeated=0u64
+        for old in seen { if old==key { repeated+=1 } }
+        let material=0u64
+        let minor=0u64
+        let pieces=lower(layout)
+        for i in 0u64..layout.len() {
+            let code=std.text.byte(pieces,i)
+            if code==110 || code==98 { minor+=1 }
+            if code==112 || code==114 || code==113 { material+=1 }
+        }
+        if material==0 && minor<2 { return "Tablas por material insuficiente." }
+        if repeated>=2 { return "Tablas reclamadas por triple repetición." }
+        if fields[4]=="100" { return "Tablas reclamadas por la regla de 50 movimientos." }
+        if ply==240 { return "Pausa tras 240 medias jugadas." }
+        seen.push(key.clone())
+        previous=key.clone()
+        let depth=if side=="w" { 7u64 } else { 2u64 }
+        let reply=uci_exchange(mut child,"go depth $depth\n","bestmove ")
+        let answer=std.text.split(field(reply,"bestmove ")," ")
+        if answer.len()==0 || !is_legal(legal,answer[0]) { return "Respuesta del motor sin validar. Detenido." }
+        let choice=answer[0].clone()
+        if goal!="" && side=="w" && calls<2 && (ply==0 || repeated==1) {
+            calls+=1
+            let options=std.json.encode(legal)
+            let history: Vec<Message>=[]
+            let code=infer(provider,model,"Goal: $goal\nLocal board: $fen\nAllowed moves: $options\nEngine recommends: $choice","Pick one legal move for White based on the goal. Reply with exactly one UCI move. No tools.",mut history)
+            if code==0 && history.len()>0 {
+                let pick=std.text.trim(history[history.len()-1].content)
+                if is_legal(legal,pick) { choice=pick.clone(); std.sys.Stdio.eprintln("Modelo · jugada validada") }
+                else { std.sys.Stdio.eprintln("Propuesta inválida. Uso el motor local.") }
+            } else { std.sys.Stdio.eprintln("Modelo no disponible. Continúo localmente.") }
+        }
+        let number=ply/2+1
+        moves="$moves $choice"
+        std.sys.Stdio.eprintln("$number $side · $choice")
+    }
+    "Fin del límite local."
+}
+test "only legal UCI proposals from the observed board" {
+    let moves=legal_moves("e2e4: 1\na7a8q: 1\nNodes searched: 2\n")
+    assert moves.len()==2 && is_legal(moves,"a7a8q")
+    assert !is_legal(moves,"e2e5") && !uci_valid("e2e4\nquit")
+    assert field("Fen: abc w\nKey: 123\n","Key: ")=="123"
+}

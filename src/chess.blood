@@ -1,0 +1,59 @@
+namespace nervodive
+
+// Only a visible computer board. Reconstruct ranks from fixed square order.
+priv fn placement(grid: str) -> str {
+    if grid.len()!=64 { return "" }
+    let fen=""
+    let black=0u64
+    let white=0u64
+    let wk=64u64
+    let bk=64u64
+    let raw: [u8]=grid
+    for row in 0u64..8 {
+        if row!=0 { fen="$fen/" }
+        let spaces=0u64
+        for col in 0u64..8 {
+            let i=row*8+col
+            let p=std.text.from_utf8_lossy(raw[i..i+1])
+            if p=="." { spaces+=1; continue }
+            if !std.text.contains("KQRBNPkqrbnp",p) { return "" }
+            if (p=="p" || p=="P") && (row==0 || row==7) { return "" }
+            if p=="k" { if bk!=64 { return "" }; bk=i }
+            if p=="K" { if wk!=64 { return "" }; wk=i }
+            if lower(p)==p { black+=1 } else { white+=1 }
+            if spaces!=0 { fen="$fen$spaces"; spaces=0 }
+            fen="$fen$p"
+        }
+        if spaces!=0 { fen="$fen$spaces" }
+    }
+    if wk==64 || bk==64 || white>16 || black>16 { return "" }
+    if wk/8<=bk/8+1 && bk/8<=wk/8+1 && wk%8<=bk%8+1 && bk%8<=wk%8+1 { return "" }
+    fen
+}
+priv fn chess_hint(grid: str, side: str) -> str needs { std.sys.Host } {
+    let pos=placement(grid)
+    if pos=="" || (side!="w" && side!="b") { return "Tablero no válido o en movimiento" }
+    let root=env("USERPROFILE")
+    if root=="" { return pos }
+    let exe=std.path.join(root,".nervodive/stockfish/stockfish.exe")
+    let cmd=std.sys.command(exe)
+    cmd.env=.Some([])
+    std.sys.timeout(mut cmd,5000000000u64)
+    let proc=std.sys.spawn_stdin(cmd) catch { _ => return "$pos\nStockfish no disponible" }
+    let fen="$pos $side - - 0 1"
+    proc.write_all("uci\nsetoption name Threads value 1\nposition fen $fen\ngo depth 8\n") catch { _ => { proc.abort(); return pos } }
+    std.sys.Clock.sleep(std.time.millis(600))
+    let reply=proc.close() catch { _ => return pos }
+    if !std.text.contains(reply.stdout,"info depth 8 ") { return "$fen\nStockfish no completó la profundidad 8" }
+    for line in std.text.split(reply.stdout,"\n") {
+        if std.text.starts_with(line,"bestmove ") {
+            let move_text=std.text.trim(line)
+            return "$fen\nStockfish · $move_text\nAnálisis aproximado sin enroque ni captura al paso. Turno indicado manualmente."
+        }
+    }
+    "$fen\nSin sugerencia del motor"
+}
+test "placement requires two kings and full ranks" {
+    assert placement("rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR")=="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+    assert placement("bad")==""
+}
